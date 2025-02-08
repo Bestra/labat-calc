@@ -142,7 +142,11 @@ function getTotalIncrements(stack: Stack): number {
 function getMassedTargetModifier(stack: Stack): number {
     const totalIncrements = getTotalIncrements(stack);
     if (totalIncrements <= 9) return 0;
-    return totalIncrements - 9;
+    
+    if (totalIncrements > 18) return 18;
+    if (totalIncrements >= 16) return 12;
+    if (totalIncrements >= 13) return 6;
+    return 3; // For 10-12 increments
 }
 
 export function resolveFireCombat(

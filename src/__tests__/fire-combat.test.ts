@@ -321,6 +321,58 @@ describe('Fire Combat System', () => {
             // Fire defense should be that of column due to enfilade
             expect(result?.effectiveFireDefense).toBe(6);
         });
+
+        describe('Target Density Modifiers', () => {
+            it('applies no modifier for 9 or fewer increments', () => {
+                const attackingStack = createTestStack();
+                const targetStack = createTestStack({
+                    increments: 9
+                });
+    
+                const result = resolveFireCombat([attackingStack], targetStack);
+                expect(result?.targetDensityModifier).toBe(0);
+            });
+    
+            it('applies +3 modifier for 10-12 increments', () => {
+                const attackingStack = createTestStack();
+                const targetStack = createTestStack({
+                    increments: 11
+                });
+    
+                const result = resolveFireCombat([attackingStack], targetStack);
+                expect(result?.targetDensityModifier).toBe(3);
+            });
+    
+            it('applies +6 modifier for 13-15 increments', () => {
+                const attackingStack = createTestStack();
+                const targetStack = createTestStack({
+                    increments: 14
+                });
+    
+                const result = resolveFireCombat([attackingStack], targetStack);
+                expect(result?.targetDensityModifier).toBe(6);
+            });
+    
+            it('applies +12 modifier for 16-18 increments', () => {
+                const attackingStack = createTestStack();
+                const targetStack = createTestStack({
+                    increments: 17
+                });
+    
+                const result = resolveFireCombat([attackingStack], targetStack);
+                expect(result?.targetDensityModifier).toBe(12);
+            });
+    
+            it('applies +18 modifier for more than 18 increments', () => {
+                const attackingStack = createTestStack();
+                const targetStack = createTestStack({
+                    increments: 20
+                });
+    
+                const result = resolveFireCombat([attackingStack], targetStack);
+                expect(result?.targetDensityModifier).toBe(18);
+            });
+        });
     });
 
     describe('Combat Losses', () => {
