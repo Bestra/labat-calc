@@ -95,6 +95,11 @@ const LignyFireEffects = {
     unitType: string,
     formation: string
   ): string | null {
+    // Special case for Disorder - use printed value which will be halved later
+    if (formation === 'Disorder') {
+      return 'Printed';
+    }
+
     try {
       const effectsForNation = LignyFireEffects[nationality];
       if (!effectsForNation) return null;

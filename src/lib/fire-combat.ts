@@ -17,13 +17,18 @@ function isArtilleryUnit(unit: Unit): unit is ArtilleryUnit {
     return unit.unitType === 'Artillery';
 }
 
-function calculateStackFireValue(stack: Stack, isOpportunityFire: boolean = false): number {
+export function calculateStackFireValue(stack: Stack, isOpportunityFire: boolean = false): number {
     return stack.units.reduce((total, unit) => {
         return total + calculateUnitFireValue(unit, isOpportunityFire);
     }, 0);
 }
 
 function calculateUnitFireValue(unit: Unit, isOpportunityFire: boolean): number {
+    // Handle Disorder case first since it's a special case
+    if (unit.formation === 'Disorder') {
+        return Math.floor(unit.printedFireValue * 0.5);
+    }
+
     const fireEffect = getFireEffect(
         unit.nationality, 
         unit.unitClass, 
@@ -54,9 +59,6 @@ function calculateUnitFireValue(unit: Unit, isOpportunityFire: boolean): number 
                 const effectiveIncrements = Math.min(9, unit.increments);
                 fireValue = Math.floor((effectiveIncrements * multiplier + (unit.artilleryIncrements || 0)) / 3);
                 break;
-            case 'Disorder':
-                fireValue = Math.floor(unit.printedFireValue * 0.5);
-                break;
             case 'Road_Column':
             case 'Rout':
                 return 0;
@@ -67,7 +69,7 @@ function calculateUnitFireValue(unit: Unit, isOpportunityFire: boolean): number 
     }
 
     // Apply single increment penalty
-    if (unit.increments === 1 && ['Column', 'General', 'Disorder'].includes(unit.formation)) {
+    if (unit.increments === 1 && ['Column', 'General'].includes(unit.formation)) {
         fireValue = Math.floor(fireValue * 0.5);
     }
 

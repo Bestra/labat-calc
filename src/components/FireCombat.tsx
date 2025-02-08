@@ -1,8 +1,24 @@
 import React, { useState, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Stack, Unit, Formation, Nationality, UnitType, FireCombatResult, FrenchUnitClass, PrussianUnitClass, Terrain, UnitFacing } from '@/types/combat';
-import { resolveFireCombat } from '@/lib/fire-combat';
+import { resolveFireCombat, calculateStackFireValue, calculateLosses } from '@/lib/fire-combat';
 import { getFireEffect } from '@/data/ligny-fire-effects';
+
+interface ModifierProps {
+  label: string;
+  tooltip: string;
+}
+
+function Modifier({ label, tooltip }: ModifierProps) {
+  return (
+    <span 
+      className="inline-flex items-center px-2 py-1 rounded bg-blue-100 text-blue-800 text-sm mr-2 cursor-help"
+      title={tooltip}
+    >
+      {label}
+    </span>
+  );
+}
 
 // Constants for select options
 const NATIONALITIES: Nationality[] = ['French', 'Prussian'];
@@ -37,6 +53,49 @@ interface UnitEditorProps {
   unit: Unit;
   onChange: (updatedUnit: Unit) => void;
   nationality: Nationality;
+}
+
+function NumberInput({ value, onChange, min, max, label }: { 
+  value: number, 
+  onChange: (value: number) => void, 
+  min: number, 
+  max: number,
+  label: string 
+}) {
+  const increment = () => onChange(Math.min(max, value + 1));
+  const decrement = () => onChange(Math.max(min, value - 1));
+
+  return (
+    <div>
+      <label className="block text-sm font-medium">{label}</label>
+      <div className="flex border rounded overflow-hidden">
+        <button 
+          type="button"
+          onClick={decrement}
+          className="px-3 py-1 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 touch-manipulation"
+        >
+          -
+        </button>
+        <input 
+          type="number"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          min={min}
+          max={max}
+          value={value}
+          onChange={(e) => onChange(parseInt(e.target.value) || min)}
+          className="w-full text-center p-1 border-x"
+        />
+        <button 
+          type="button"
+          onClick={increment}
+          className="px-3 py-1 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 touch-manipulation"
+        >
+          +
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function UnitEditor({ unit, onChange, nationality }: UnitEditorProps) {
@@ -115,42 +174,30 @@ function UnitEditor({ unit, onChange, nationality }: UnitEditorProps) {
             ))}
           </select>
         </div>
-        <div>
-          <label className="block text-sm font-medium">Increments</label>
-          <input 
-            type="number"
-            min="1"
-            max="20"
-            value={unit.increments}
-            onChange={(e) => handleChange('increments', parseInt(e.target.value))}
-            className="w-full border rounded p-1"
-          />
-        </div>
+        <NumberInput
+          label="Increments"
+          value={unit.increments}
+          onChange={(value) => handleChange('increments', value)}
+          min={1}
+          max={20}
+        />
         {showPrintedFireValue && (
-          <div>
-            <label className="block text-sm font-medium">Printed Fire Value</label>
-            <input 
-              type="number"
-              min="0"
-              max="20"
-              value={unit.printedFireValue}
-              onChange={(e) => handleChange('printedFireValue', parseInt(e.target.value))}
-              className="w-full border rounded p-1"
-            />
-          </div>
+          <NumberInput
+            label="Printed Fire Value"
+            value={unit.printedFireValue}
+            onChange={(value) => handleChange('printedFireValue', value)}
+            min={0}
+            max={20}
+          />
         )}
         {unit.formation === 'Carre' && (
-          <div>
-            <label className="block text-sm font-medium">Artillery Increments</label>
-            <input 
-              type="number"
-              min="0"
-              max="20"
-              value={unit.artilleryIncrements || 0}
-              onChange={(e) => handleChange('artilleryIncrements', parseInt(e.target.value))}
-              className="w-full border rounded p-1"
-            />
-          </div>
+          <NumberInput
+            label="Artillery Increments"
+            value={unit.artilleryIncrements || 0}
+            onChange={(value) => handleChange('artilleryIncrements', value)}
+            min={0}
+            max={20}
+          />
         )}
       </div>
     </div>
@@ -210,8 +257,127 @@ function StackEditor({ stack, onChange, onRemove, showRemoveButton = false, nati
   );
 }
 
+function FireValueExplanation({ explanation, modifiers }: { explanation: string, modifiers: string[] }) {
+  return (
+    <div className="space-y-2">
+      <div className="text-sm text-gray-600">
+        <span className="font-medium">Base Calculation:</span> {explanation}
+      </div>
+      {modifiers.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {modifiers.map((mod, index) => {
+            if (mod.includes('single increment')) {
+              return (
+                <Modifier 
+                  key={index}
+                  label="Single Increment (×0.5)"
+                  tooltip="Units with only 1 increment in Column, General Order, or Disorder fire at half strength"
+                />
+              );
+            }
+            if (mod.includes('opportunity')) {
+              return (
+                <Modifier
+                  key={index}
+                  label="Opportunity Fire (×0.5)"
+                  tooltip="All opportunity fire is conducted at half strength"
+                />
+              );
+            }
+            return null;
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface LossRange {
+  low: number;
+  high: number;
+  loss: number;
+}
+
+function DiceRollTable({ odds, diceModifier }: { odds: number, diceModifier: number }) {
+  // Fire combat table ranges for various odds ratios
+  const getLossRanges = (odds: number): LossRange[] => {
+    if (odds <= 0.33) return [];
+    if (odds <= 0.4) return [{low: 65, high: 66, loss: 1}];
+    if (odds <= 0.5) return [{low: 64, high: 66, loss: 1}];
+    if (odds <= 0.67) return [{low: 62, high: 66, loss: 1}];
+    if (odds <= 1) return [{low: 51, high: 66, loss: 1}];
+    if (odds <= 1.5) return [{low: 42, high: 66, loss: 1}];
+    if (odds <= 2) return [{low: 33, high: 66, loss: 1}];
+    if (odds <= 2.5) return [
+      {low: 26, high: 63, loss: 1},
+      {low: 64, high: 66, loss: 2}
+    ];
+    if (odds <= 3) return [
+      {low: 22, high: 55, loss: 1},
+      {low: 56, high: 66, loss: 2}
+    ];
+    if (odds <= 4) return [
+      {low: 13, high: 53, loss: 1},
+      {low: 54, high: 66, loss: 2}
+    ];
+    if (odds <= 5) return [
+      {low: 11, high: 44, loss: 1},
+      {low: 45, high: 65, loss: 2},
+      {low: 66, high: 66, loss: 3}
+    ];
+    if (odds <= 6) return [
+      {low: 11, high: 32, loss: 1},
+      {low: 33, high: 61, loss: 2},
+      {low: 62, high: 66, loss: 3}
+    ];
+    if (odds <= 7) return [
+      {low: 11, high: 22, loss: 1},
+      {low: 23, high: 51, loss: 2},
+      {low: 52, high: 66, loss: 3}
+    ];
+    if (odds <= 8) return [
+      {low: 11, high: 14, loss: 1},
+      {low: 15, high: 44, loss: 2},
+      {low: 45, high: 65, loss: 3},
+      {low: 66, high: 66, loss: 4}
+    ];
+    if (odds <= 9) return [
+      {low: 11, high: 41, loss: 2},
+      {low: 42, high: 62, loss: 3},
+      {low: 63, high: 66, loss: 4}
+    ];
+    return [
+      {low: 11, high: 25, loss: 2},
+      {low: 26, high: 54, loss: 3},
+      {low: 55, high: 64, loss: 4},
+      {low: 65, high: 66, loss: 5}
+    ];
+  };
+
+  const ranges = getLossRanges(odds);
+
+  return (
+    <div className="space-y-2">
+      <h4 className="font-medium">Loss Table</h4>
+      <div className="grid grid-cols-3 gap-2 text-sm">
+        <div className="font-medium">Die Roll</div>
+        <div className="font-medium">Modified</div>
+        <div className="font-medium">Loss</div>
+        {ranges.map((range, i) => (
+          <React.Fragment key={i}>
+            <div>{range.low}-{range.high}</div>
+            <div>{range.low + diceModifier}-{range.high + diceModifier}</div>
+            <div>{range.loss} increment{range.loss !== 1 ? 's' : ''}</div>
+          </React.Fragment>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function FireCombat() {
-  const [attackingStacks, setAttackingStacks] = useState<Stack[]>([DEFAULT_STACK]);
+  const [dieRoll, setDieRoll] = useState<number>(0);
+  const [attackingStacks, setAttackingStacks] = useState<Stack[]>([{ ...DEFAULT_STACK, isTargetOfDefender: false }]);
   const [targetStack, setTargetStack] = useState<Stack>(DEFAULT_STACK);
   const [combatResult, setCombatResult] = useState<FireCombatResult | undefined>();
   const [isOpportunityFire, setIsOpportunityFire] = useState(false);
@@ -223,6 +389,65 @@ export function FireCombat() {
     setCombatResult(result);
   };
 
+  const renderFireValueBreakdown = (stack: Stack) => {
+    const fireValue = calculateStackFireValue(stack, isOpportunityFire);
+    const unit = stack.units[0]; // Currently we only support one unit per stack
+    const fireEffect = getFireEffect(unit.nationality, unit.unitClass, unit.formation);
+    
+    let baseExplanation = '';
+    const modifiers: string[] = [];
+
+    if (!fireEffect) {
+      baseExplanation = 'No fire effect found';
+    } else if (fireEffect === 'Printed') {
+      baseExplanation = `Using printed value of ${unit.printedFireValue}`;
+    } else if (fireEffect === 'NP') {
+      baseExplanation = 'No fire permitted in this formation';
+    } else {
+      const multiplier = parseFloat(fireEffect.replace('x', ''));
+      let effectiveIncrements = unit.increments;
+      
+      if (unit.formation === 'Line') {
+        effectiveIncrements = Math.min(4, unit.increments);
+        baseExplanation = `${effectiveIncrements}/${unit.increments} increments × ${multiplier} multiplier`;
+      } else if (unit.formation === 'Skirmish') {
+        effectiveIncrements = Math.min(3, unit.increments);
+        baseExplanation = `${effectiveIncrements}/${unit.increments} increments × ${multiplier} multiplier`;
+      } else if (unit.formation === 'Carre') {
+        effectiveIncrements = Math.min(9, unit.increments);
+        const artilleryContribution = unit.artilleryIncrements || 0;
+        baseExplanation = `(${effectiveIncrements}/${unit.increments} increments × ${multiplier} + ${artilleryContribution} artillery) ÷ 3`;
+      }
+    }
+
+    if (unit.increments === 1 && ['Column', 'General', 'Disorder'].includes(unit.formation)) {
+      modifiers.push('single increment penalty');
+    }
+
+    if (isOpportunityFire) {
+      modifiers.push('opportunity fire');
+    }
+
+    return (
+      <div className="bg-gray-50 p-3 rounded mt-2 border border-gray-200">
+        <div className="flex justify-between items-start mb-2">
+          <div>
+            <h4 className="font-medium">{unit.nationality} {unit.unitClass}</h4>
+            <p className="text-sm text-gray-600">{unit.formation} Formation</p>
+          </div>
+          <div className="text-right">
+            <span className="text-lg font-semibold">{fireValue}</span>
+            <p className="text-xs text-gray-500">Final Value</p>
+          </div>
+        </div>
+        <FireValueExplanation 
+          explanation={baseExplanation}
+          modifiers={modifiers}
+        />
+      </div>
+    );
+  };
+
   const addAttackingStack = () => {
     const newStack = {
       ...DEFAULT_STACK,
@@ -230,7 +455,8 @@ export function FireCombat() {
         ...DEFAULT_UNIT,
         nationality: attackerNationality,
         unitClass: attackerNationality === 'French' ? FRENCH_UNIT_CLASSES[0] : PRUSSIAN_UNIT_CLASSES[0]
-      }]
+      }],
+      isTargetOfDefender: false
     };
     setAttackingStacks([...attackingStacks, newStack]);
   };
@@ -243,6 +469,19 @@ export function FireCombat() {
     const newStacks = [...attackingStacks];
     newStacks[index] = updatedStack;
     setAttackingStacks(newStacks);
+  };
+
+  const handleStackTargetChange = (stackIndex: number, isTarget: boolean) => {
+    setAttackingStacks(stacks => 
+        stacks.map((stack, idx) => 
+            idx === stackIndex ? { ...stack, isTargetOfDefender: isTarget } : stack
+        )
+    );
+  };
+
+  const calculateLossesForRoll = (roll: number) => {
+    if (!combatResult) return null;
+    return calculateLosses(combatResult, roll);
   };
 
   return (
@@ -283,18 +522,32 @@ export function FireCombat() {
             <h3 className="text-lg font-semibold mb-2">Attacking Stacks</h3>
             <div className="space-y-2">
               {attackingStacks.map((stack, index) => (
-                <StackEditor
-                  key={index}
-                  stack={stack}
-                  onChange={(updatedStack) => updateAttackingStack(index, updatedStack)}
-                  onRemove={() => removeAttackingStack(index)}
-                  showRemoveButton={attackingStacks.length > 1}
-                  nationality={attackerNationality}
-                />
+                <div key={index}>
+                  <div className="flex items-center gap-4 mb-2">
+                    <h3>Attacking Stack {index + 1}</h3>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        id={`targetOfDefender-${index}`}
+                        checked={stack.isTargetOfDefender}
+                        onChange={(e) => handleStackTargetChange(index, e.target.checked)}
+                      />
+                      <label htmlFor={`targetOfDefender-${index}`}>Will be target of defender</label>
+                    </div>
+                  </div>
+                  <StackEditor
+                    stack={stack}
+                    onChange={(updatedStack) => updateAttackingStack(index, updatedStack)}
+                    onRemove={() => removeAttackingStack(index)}
+                    showRemoveButton={attackingStacks.length > 1}
+                    nationality={attackerNationality}
+                  />
+                  {renderFireValueBreakdown(stack)}
+                </div>
               ))}
               <button 
                 onClick={addAttackingStack}
-                className="bg-blue-500 text-white px-4 py-2 rounded"
+                className="bg-blue-500 text-white px-4 py-2 rounded mt-4"
               >
                 Add Attacking Stack
               </button>
@@ -303,11 +556,14 @@ export function FireCombat() {
 
           <div>
             <h3 className="text-lg font-semibold mb-2">Target Stack</h3>
-            <StackEditor
-              stack={targetStack}
-              onChange={setTargetStack}
-              nationality={defenderNationality}
-            />
+            <div>
+              <StackEditor
+                stack={targetStack}
+                onChange={setTargetStack}
+                nationality={defenderNationality}
+              />
+              {renderFireValueBreakdown(targetStack)}
+            </div>
           </div>
 
           <div className="flex items-center gap-4">
@@ -328,16 +584,71 @@ export function FireCombat() {
           </div>
 
           {combatResult && (
-            <div className="mt-4 p-4 border rounded">
-              <h3 className="text-lg font-semibold mb-2">Combat Result</h3>
-              <div className="space-y-2">
-                <p>Total Fire Value: {combatResult.effectiveFireValue}</p>
-                <p>Target Defense: {combatResult.effectiveFireDefense}</p>
-                <p>Odds: {combatResult.odds}:1</p>
-                <p>Target Density Modifier: +{combatResult.targetDensityModifier}</p>
-                {combatResult.enfiladeModifier && (
-                  <p>Enfilade Attack</p>
-                )}
+            <div className="mt-4 space-y-4">
+              <div className="p-4 border rounded">
+                <h3 className="text-lg font-semibold mb-2">Combat Result</h3>
+                <div className="space-y-2">
+                  <p>Total Attack Value: {combatResult.effectiveFireValue}</p>
+                  <p>Target Defense: {combatResult.effectiveFireDefense}</p>
+                  <p>Odds: {combatResult.odds}:1</p>
+                  <p>Target Density Modifier: +{combatResult.targetDensityModifier}</p>
+                  {combatResult.enfiladeModifier && (
+                    <p>Enfilade Attack</p>
+                  )}
+                </div>
+              </div>
+
+              {attackingStacks.some(s => s.isTargetOfDefender) && (
+                <div className="p-4 border rounded">
+                  <h4 className="font-semibold mt-2">Defender's Return Fire:</h4>
+                  {attackingStacks.map((stack, idx) => {
+                    if (!stack.isTargetOfDefender) return null;
+                    const defenderResult = resolveFireCombat([targetStack], stack);
+                    if (!defenderResult) return null;
+                    return (
+                      <div key={`defender-${idx}`} className="ml-4">
+                        <div>vs Stack {idx + 1}:</div>
+                        <div>Odds: {defenderResult.odds}:1</div>
+                        <div>Fire Value: {defenderResult.effectiveFireValue}</div>
+                        <div>Fire Defense: {defenderResult.effectiveFireDefense}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="p-4 border rounded">
+                <h3 className="text-lg font-semibold mb-4">Calculate Losses</h3>
+                <div className="space-y-4">
+                  {combatResult && (
+                    <DiceRollTable 
+                      odds={combatResult.odds} 
+                      diceModifier={combatResult.diceModifier}
+                    />
+                  )}
+                  <NumberInput
+                    label="Enter Die Roll (1-66)"
+                    value={dieRoll}
+                    onChange={(value) => setDieRoll(value)}
+                    min={1}
+                    max={66}
+                  />
+                  {dieRoll > 0 && combatResult && (
+                    <div className="bg-gray-50 p-3 rounded border">
+                      <p className="text-sm text-gray-600 mb-1">
+                        Die Roll: {dieRoll} 
+                        {combatResult.diceModifier > 0 && (
+                          <span>
+                            {' '}(+{combatResult.diceModifier} modifier = {dieRoll + combatResult.diceModifier})
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-lg font-semibold">
+                        Losses: {calculateLossesForRoll(dieRoll)} increment{calculateLossesForRoll(dieRoll) !== 1 ? 's' : ''}
+                      </p>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}

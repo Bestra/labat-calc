@@ -59,6 +59,7 @@ export type Stack = {
         x?: number;
         y?: number;
     };
+    isTargetOfDefender?: boolean;
 };
 
 export type Unit = {
