@@ -34,7 +34,7 @@ const DEFAULT_UNIT: Unit = {
   unitClass: 'Ligne',
   unitType: 'Infantry',
   formation: 'Column',
-  increments: 4,
+  printedIncrements: 4,
   printedFireValue: 8,
   hex: {
     terrain: 'Clear_Marsh',
@@ -184,7 +184,7 @@ function UnitEditor({ unit, onChange, nationality }: UnitEditorProps) {
         </div>
         <NumberInput
           label="Increments"
-          value={unit.increments}
+          value={unit.printedIncrements}
           onChange={(value) => handleChange('increments', value)}
           min={1}
           max={20}
@@ -417,22 +417,22 @@ export function FireCombat() {
       baseExplanation = 'No fire permitted in this formation';
     } else {
       const multiplier = parseFloat(fireEffect.replace('x', ''));
-      let effectiveIncrements = unit.increments;
+      let effectiveIncrements = unit.printedIncrements;
       
       if (unit.formation === 'Line') {
-        effectiveIncrements = Math.min(4, unit.increments);
-        baseExplanation = `${effectiveIncrements}/${unit.increments} increments × ${multiplier} multiplier`;
+        effectiveIncrements = Math.min(4, unit.printedIncrements);
+        baseExplanation = `${effectiveIncrements}/${unit.printedIncrements} increments × ${multiplier} multiplier`;
       } else if (unit.formation === 'Skirmish') {
-        effectiveIncrements = Math.min(3, unit.increments);
-        baseExplanation = `${effectiveIncrements}/${unit.increments} increments × ${multiplier} multiplier`;
+        effectiveIncrements = Math.min(3, unit.printedIncrements);
+        baseExplanation = `${effectiveIncrements}/${unit.printedIncrements} increments × ${multiplier} multiplier`;
       } else if (unit.formation === 'Carre') {
-        effectiveIncrements = Math.min(9, unit.increments);
+        effectiveIncrements = Math.min(9, unit.printedIncrements);
         const artilleryContribution = unit.artilleryIncrements || 0;
-        baseExplanation = `(${effectiveIncrements}/${unit.increments} increments × ${multiplier} + ${artilleryContribution} artillery) ÷ 3`;
+        baseExplanation = `(${effectiveIncrements}/${unit.printedIncrements} increments × ${multiplier} + ${artilleryContribution} artillery) ÷ 3`;
       }
     }
 
-    if (unit.increments === 1 && ['Column', 'General', 'Disorder'].includes(unit.formation)) {
+    if (unit.printedIncrements === 1 && ['Column', 'General', 'Disorder'].includes(unit.formation)) {
       modifiers.push('single increment penalty');
     }
 

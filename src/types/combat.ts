@@ -67,7 +67,7 @@ export type Unit = {
     unitClass: UnitClass<Nationality>;
     unitType: UnitType;
     formation: Formation;
-    increments: number;
+    printedIncrements: number;
     printedFireValue: number;
     artilleryIncrements?: number; // For units in square with artillery
     hex: {

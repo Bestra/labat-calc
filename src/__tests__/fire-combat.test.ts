@@ -8,7 +8,7 @@ function createTestUnit(overrides: Partial<Unit> = {}): Unit {
         unitClass: 'Ligne' as FrenchUnitClass,
         unitType: 'Infantry' as UnitType,
         formation: 'Column' as Formation,
-        increments: 4,
+        printedIncrements: 4,
         printedFireValue: 8,
         hex: {
             terrain: 'Clear_Marsh' as Terrain,
@@ -45,7 +45,7 @@ describe('Fire Combat System', () => {
         it('calculates line formation fire value with increment limits', () => {
             const attackingStack = createTestStack({
                 formation: 'Line',
-                increments: 6,  // Should be limited to 4
+                printedIncrements: 6,  // Should be limited to 4
                 unitClass: 'Ligne', // x3 multiplier
                 printedFireValue: 8
             });
@@ -58,7 +58,7 @@ describe('Fire Combat System', () => {
         it('calculates skirmish formation fire value', () => {
             const attackingStack = createTestStack({
                 formation: 'Skirmish',
-                increments: 3,  // Updated to reflect limit
+                printedIncrements: 3,  // Updated to reflect limit
                 unitClass: 'Légère', // x4 multiplier
                 printedFireValue: 8
             });
@@ -71,7 +71,7 @@ describe('Fire Combat System', () => {
         it('calculates square formation fire value', () => {
             const attackingStack = createTestStack({
                 formation: 'Carre',
-                increments: 9,  // Updated to reflect limit
+                printedIncrements: 9,  // Updated to reflect limit
                 unitClass: 'Ligne', // x3 multiplier
                 artilleryIncrements: 3
             });
@@ -84,7 +84,7 @@ describe('Fire Combat System', () => {
         it('applies half strength for single increment units', () => {
             const attackingStack = createTestStack({
                 formation: 'Column',
-                increments: 1,
+                printedIncrements: 1,
                 printedFireValue: 8
             });
             const targetStack = createTestStack();
@@ -133,7 +133,7 @@ describe('Fire Combat System', () => {
             const attackingStack = createTestStack();
             const targetStack = createTestStack({
                 formation: 'Line',
-                increments: 7, // More than 6 increments
+                printedIncrements: 7, // More than 6 increments
                 hex: { terrain: 'Clear_Marsh' }
             });
 
@@ -145,7 +145,7 @@ describe('Fire Combat System', () => {
             const attackingStack = createTestStack();
             const targetStack = createTestStack({
                 formation: 'Carre',
-                increments: 10, // More than 9 increments
+                printedIncrements: 10, // More than 9 increments
                 hex: { terrain: 'Clear_Marsh' }
             });
 
@@ -187,35 +187,35 @@ describe('Fire Combat System', () => {
             // use enough stacks to get > 10:1 odds
             const attackingStack1 = createTestStack({
                 formation: 'Line',
-                increments: 4,
+                printedIncrements: 4,
                 unitClass: 'Gd (grenadiers & Chasseurs)', // x5 multiplier
                 printedFireValue: 8
             });
 
             const attackingStack2 = createTestStack({
                 formation: 'Line',
-                increments: 4,
+                printedIncrements: 4,
                 unitClass: 'Gd (grenadiers & Chasseurs)', // x5 multiplier
                 printedFireValue: 8
             });
 
             const attackingStack3 = createTestStack({
                 formation: 'Line',
-                increments: 4,
+                printedIncrements: 4,
                 unitClass: 'Gd (grenadiers & Chasseurs)', // x5 multiplier
                 printedFireValue: 8
 
             });
             const attackingStack4 = createTestStack({
                 formation: 'Line',
-                increments: 4,
+                printedIncrements: 4,
                 unitClass: 'Gd (grenadiers & Chasseurs)', // x5 multiplier
                 printedFireValue: 8
             });
 
             const attackingStack5 = createTestStack({
                 formation: 'Line',
-                increments: 4,
+                printedIncrements: 4,
                 unitClass: 'Gd (grenadiers & Chasseurs)', // x5 multiplier
                 printedFireValue: 8
             });
@@ -241,14 +241,14 @@ describe('Fire Combat System', () => {
         it('combines fire from multiple stacks', () => {
             const attackingStack1 = createTestStack({
                 formation: 'Line',
-                increments: 4,
+                printedIncrements: 4,
                 unitClass: 'Ligne', // x3 multiplier
                 printedFireValue: 8
             });
 
             const attackingStack2 = createTestStack({
                 formation: 'Skirmish',
-                increments: 3,
+                printedIncrements: 3,
                 unitClass: 'Légère', // x4 multiplier
                 printedFireValue: 8
             });
@@ -271,13 +271,13 @@ describe('Fire Combat System', () => {
         it('checks all attacking stacks for enfilade', () => {
             const frontAttackingStack = createTestStack({
                 formation: 'Line',
-                increments: 4,
+                printedIncrements: 4,
                 unitClass: 'Ligne'
             }, { facing: 'front' });
 
             const flankAttackingStack = createTestStack({
                 formation: 'Line',
-                increments: 4,
+                printedIncrements: 4,
                 unitClass: 'Ligne'
             }, { facing: 'flank' });
 
@@ -297,7 +297,7 @@ describe('Fire Combat System', () => {
         it('calculates target density modifier', () => {
             const attackingStack = createTestStack();
             const targetStack = createTestStack({
-                increments: 12 // More than 9 increments
+                printedIncrements: 12 // More than 9 increments
             });
 
             const result = resolveFireCombat([attackingStack], targetStack);
@@ -308,7 +308,7 @@ describe('Fire Combat System', () => {
             const attackingStack = createTestStack({}, { facing: 'flank' });
             const targetStack = createTestStack({
                 formation: 'Line',
-                increments: 12, // More than 9 increments for density modifier
+                printedIncrements: 12, // More than 9 increments for density modifier
                 hex: { terrain: 'Clear_Marsh' }
             });
             
@@ -326,7 +326,7 @@ describe('Fire Combat System', () => {
             it('applies no modifier for 9 or fewer increments', () => {
                 const attackingStack = createTestStack();
                 const targetStack = createTestStack({
-                    increments: 9
+                    printedIncrements: 9
                 });
     
                 const result = resolveFireCombat([attackingStack], targetStack);
@@ -336,7 +336,7 @@ describe('Fire Combat System', () => {
             it('applies +3 modifier for 10-12 increments', () => {
                 const attackingStack = createTestStack();
                 const targetStack = createTestStack({
-                    increments: 11
+                    printedIncrements: 11
                 });
     
                 const result = resolveFireCombat([attackingStack], targetStack);
@@ -346,7 +346,7 @@ describe('Fire Combat System', () => {
             it('applies +6 modifier for 13-15 increments', () => {
                 const attackingStack = createTestStack();
                 const targetStack = createTestStack({
-                    increments: 14
+                    printedIncrements: 14
                 });
     
                 const result = resolveFireCombat([attackingStack], targetStack);
@@ -356,7 +356,7 @@ describe('Fire Combat System', () => {
             it('applies +12 modifier for 16-18 increments', () => {
                 const attackingStack = createTestStack();
                 const targetStack = createTestStack({
-                    increments: 17
+                    printedIncrements: 17
                 });
     
                 const result = resolveFireCombat([attackingStack], targetStack);
@@ -366,7 +366,7 @@ describe('Fire Combat System', () => {
             it('applies +18 modifier for more than 18 increments', () => {
                 const attackingStack = createTestStack();
                 const targetStack = createTestStack({
-                    increments: 20
+                    printedIncrements: 20
                 });
     
                 const result = resolveFireCombat([attackingStack], targetStack);

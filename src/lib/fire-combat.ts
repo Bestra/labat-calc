@@ -48,15 +48,15 @@ function calculateUnitFireValue(unit: Unit, isOpportunityFire: boolean): number 
         switch (unit.formation) {
             case 'Line':
                 // Max of 4 increments for line * multiplier
-                fireValue = Math.min(4, unit.increments) * multiplier;
+                fireValue = Math.min(4, unit.printedIncrements) * multiplier;
                 break;
             case 'Skirmish':
                 // Max of 3 increments for skirmish * multiplier
-                fireValue = Math.min(3, unit.increments) * multiplier;
+                fireValue = Math.min(3, unit.printedIncrements) * multiplier;
                 break;
             case 'Carre':
                 // (Up to 9 increments x multiplier + artillery) / 3
-                const effectiveIncrements = Math.min(9, unit.increments);
+                const effectiveIncrements = Math.min(9, unit.printedIncrements);
                 fireValue = Math.floor((effectiveIncrements * multiplier + (unit.artilleryIncrements || 0)) / 3);
                 break;
             case 'Road_Column':
@@ -69,7 +69,7 @@ function calculateUnitFireValue(unit: Unit, isOpportunityFire: boolean): number 
     }
 
     // Apply single increment penalty
-    if (unit.increments === 1 && ['Column', 'General'].includes(unit.formation)) {
+    if (unit.printedIncrements === 1 && ['Column', 'General'].includes(unit.formation)) {
         fireValue = Math.floor(fireValue * 0.5);
     }
 
@@ -138,7 +138,7 @@ function calculateStackFireDefense(targetStack: Stack, attackingStacks: Stack[])
 }
 
 function getTotalIncrements(stack: Stack): number {
-    return stack.units.reduce((total, unit) => total + unit.increments, 0);
+    return stack.units.reduce((total, unit) => total + unit.printedIncrements, 0);
 }
 
 function getMassedTargetModifier(stack: Stack): number {
