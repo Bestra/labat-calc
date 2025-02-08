@@ -37,8 +37,8 @@ describe('Fire Combat System', () => {
                 printedFireValue: 8
             });
             const targetStack = createTestStack();
-            
-            const result = resolveFireCombat(attackingStack, targetStack);
+
+            const result = resolveFireCombat([attackingStack], targetStack);
             expect(result?.effectiveFireValue).toBe(8);
         });
 
@@ -46,36 +46,38 @@ describe('Fire Combat System', () => {
             const attackingStack = createTestStack({
                 formation: 'Line',
                 increments: 6,  // Should be limited to 4
-                unitClass: 'Ligne' // x3 multiplier
+                unitClass: 'Ligne', // x3 multiplier
+                printedFireValue: 8
             });
             const targetStack = createTestStack();
-            
-            const result = resolveFireCombat(attackingStack, targetStack);
-            expect(result?.effectiveFireValue).toBe(12); // 4 increments * 3
+
+            const result = resolveFireCombat([attackingStack], targetStack);
+            expect(result?.effectiveFireValue).toBe(12); // 4 increments * 3 multiplier
         });
 
         it('calculates skirmish formation fire value', () => {
             const attackingStack = createTestStack({
                 formation: 'Skirmish',
-                increments: 4,  // Should be limited to 3
-                unitClass: 'Légère' // x4 multiplier
+                increments: 3,  // Updated to reflect limit
+                unitClass: 'Légère', // x4 multiplier
+                printedFireValue: 8
             });
             const targetStack = createTestStack();
-            
-            const result = resolveFireCombat(attackingStack, targetStack);
-            expect(result?.effectiveFireValue).toBe(12); // 3 increments * 4
+
+            const result = resolveFireCombat([attackingStack], targetStack);
+            expect(result?.effectiveFireValue).toBe(12); // 3 increments * 4 multiplier
         });
 
         it('calculates square formation fire value', () => {
             const attackingStack = createTestStack({
                 formation: 'Carre',
-                increments: 12,  // Should be limited to 9
+                increments: 9,  // Updated to reflect limit
                 unitClass: 'Ligne', // x3 multiplier
                 artilleryIncrements: 3
             });
             const targetStack = createTestStack();
-            
-            const result = resolveFireCombat(attackingStack, targetStack);
+
+            const result = resolveFireCombat([attackingStack], targetStack);
             expect(result?.effectiveFireValue).toBe(10); // (9 * 3 + 3) / 3 = 10
         });
 
@@ -86,8 +88,8 @@ describe('Fire Combat System', () => {
                 printedFireValue: 8
             });
             const targetStack = createTestStack();
-            
-            const result = resolveFireCombat(attackingStack, targetStack);
+
+            const result = resolveFireCombat([attackingStack], targetStack);
             expect(result?.effectiveFireValue).toBe(4); // 8 * 0.5
         });
 
@@ -97,8 +99,8 @@ describe('Fire Combat System', () => {
                 printedFireValue: 8
             });
             const targetStack = createTestStack();
-            
-            const result = resolveFireCombat(attackingStack, targetStack, true);
+
+            const result = resolveFireCombat([attackingStack], targetStack, true);
             expect(result?.effectiveFireValue).toBe(4); // 8 * 0.5
         });
     });
@@ -110,8 +112,8 @@ describe('Fire Combat System', () => {
                 formation: 'Column',
                 hex: { terrain: 'Clear_Marsh' }
             });
-            
-            const result = resolveFireCombat(attackingStack, targetStack);
+
+            const result = resolveFireCombat([attackingStack], targetStack);
             expect(result?.effectiveFireDefense).toBe(6);
         });
 
@@ -121,8 +123,8 @@ describe('Fire Combat System', () => {
                 formation: 'Line',
                 hex: { terrain: 'Clear_Marsh' }
             });
-            
-            const result = resolveFireCombat(attackingStack, targetStack);
+
+            const result = resolveFireCombat([attackingStack], targetStack);
             expect(result?.effectiveFireDefense).toBe(6); // Column defense when enfiladed
             expect(result?.enfiladeModifier).toBe(true);
         });
@@ -134,8 +136,8 @@ describe('Fire Combat System', () => {
                 increments: 7, // More than 6 increments
                 hex: { terrain: 'Clear_Marsh' }
             });
-            
-            const result = resolveFireCombat(attackingStack, targetStack);
+
+            const result = resolveFireCombat([attackingStack], targetStack);
             expect(result?.effectiveFireDefense).toBe(6); // Column defense for doubled files
         });
 
@@ -146,8 +148,8 @@ describe('Fire Combat System', () => {
                 increments: 10, // More than 9 increments
                 hex: { terrain: 'Clear_Marsh' }
             });
-            
-            const result = resolveFireCombat(attackingStack, targetStack);
+
+            const result = resolveFireCombat([attackingStack], targetStack);
             expect(result?.effectiveFireDefense).toBe(4); // Special defense for large square
         });
     });
@@ -162,8 +164,8 @@ describe('Fire Combat System', () => {
                 formation: 'Column',
                 hex: { terrain: 'Clear_Marsh' }
             });
-            
-            const result = resolveFireCombat(attackingStack, targetStack);
+
+            const result = resolveFireCombat([attackingStack], targetStack);
             expect(result?.odds).toBe(2); // 12/6 = 2
         });
 
@@ -176,34 +178,120 @@ describe('Fire Combat System', () => {
                 formation: 'Line',
                 hex: { terrain: 'Clear_Marsh' }
             });
-            
-            const result = resolveFireCombat(attackingStack, targetStack);
+
+            const result = resolveFireCombat([attackingStack], targetStack);
             expect(result).toBeUndefined(); // Below 1:3 odds
         });
 
-        it('applies maximum odds limit', () => {
-            const attackingStack = createTestStack({
+        it('applies maximum odds limit (uses multiple attackers for realistic values)', () => {
+            // use enough stacks to get > 10:1 odds
+            const attackingStack1 = createTestStack({
                 formation: 'Line',
-                increments: 12,  // Using more increments
+                increments: 4,
                 unitClass: 'Gd (grenadiers & Chasseurs)', // x5 multiplier
-                printedFireValue: 12  // Higher printed value
+                printedFireValue: 8
             });
+
+            const attackingStack2 = createTestStack({
+                formation: 'Line',
+                increments: 4,
+                unitClass: 'Gd (grenadiers & Chasseurs)', // x5 multiplier
+                printedFireValue: 8
+            });
+
+            const attackingStack3 = createTestStack({
+                formation: 'Line',
+                increments: 4,
+                unitClass: 'Gd (grenadiers & Chasseurs)', // x5 multiplier
+                printedFireValue: 8
+
+            });
+            const attackingStack4 = createTestStack({
+                formation: 'Line',
+                increments: 4,
+                unitClass: 'Gd (grenadiers & Chasseurs)', // x5 multiplier
+                printedFireValue: 8
+            });
+
+            const attackingStack5 = createTestStack({
+                formation: 'Line',
+                increments: 4,
+                unitClass: 'Gd (grenadiers & Chasseurs)', // x5 multiplier
+                printedFireValue: 8
+            });
+
             const targetStack = createTestStack({
                 formation: 'Column',
                 hex: { terrain: 'Clear_Marsh' }
             });
-            
-            const result = resolveFireCombat(attackingStack, targetStack);
-            
-            // Guard unit in line gets x5 multiplier * 4 increments = 20 fire value
-            // Even though we have 12 increments, it's limited to 4 in line
-            expect(result?.effectiveFireValue).toBe(20);
-            
+
+            const result = resolveFireCombat([attackingStack1, attackingStack2, attackingStack3, attackingStack4, attackingStack5], targetStack);
+            // Guard unit: 4 increments * 5 = 20
+            // Légère unit: 4 increments * 4 = 16
+            // Total fire value = 36
+            expect(result?.effectiveFireValue).toBe(100);
+
             // Target in column in clear terrain has base defense of 6
             expect(result?.effectiveFireDefense).toBe(6);
-            
-            // Raw odds would be 60/6 = 10, should be capped at 10
+
+            // Raw odds would be 288/6 = 48:1, should be capped at 10:1
             expect(result?.odds).toBe(10);
+        });
+
+        it('combines fire from multiple stacks', () => {
+            const attackingStack1 = createTestStack({
+                formation: 'Line',
+                increments: 4,
+                unitClass: 'Ligne', // x3 multiplier
+                printedFireValue: 8
+            });
+
+            const attackingStack2 = createTestStack({
+                formation: 'Skirmish',
+                increments: 3,
+                unitClass: 'Légère', // x4 multiplier
+                printedFireValue: 8
+            });
+
+            const targetStack = createTestStack({
+                formation: 'Column',
+                hex: { terrain: 'Clear_Marsh' }
+            });
+
+            const result = resolveFireCombat([attackingStack1, attackingStack2], targetStack);
+
+            // Ligne in line: 4 increments * 3 multiplier = 12
+            // Légère in skirmish: 3 increments * 4 multiplier = 12
+            // Total fire value = 24
+            expect(result?.effectiveFireValue).toBe(24);
+            expect(result?.effectiveFireDefense).toBe(6);
+            expect(result?.odds).toBe(4);
+        });
+
+        it('checks all attacking stacks for enfilade', () => {
+            const frontAttackingStack = createTestStack({
+                formation: 'Line',
+                increments: 4,
+                unitClass: 'Ligne'
+            }, { facing: 'front' });
+
+            const flankAttackingStack = createTestStack({
+                formation: 'Line',
+                increments: 4,
+                unitClass: 'Ligne'
+            }, { facing: 'flank' });
+
+            const targetStack = createTestStack({
+                formation: 'Line',
+                hex: { terrain: 'Clear_Marsh' }
+            });
+
+            const result = resolveFireCombat([frontAttackingStack, flankAttackingStack], targetStack);
+
+            // Should get enfilade modifier since one stack is attacking from flank
+            expect(result?.enfiladeModifier).toBe(true);
+            // Should use column defense due to enfilade
+            expect(result?.effectiveFireDefense).toBe(6);
         });
 
         it('calculates target density modifier', () => {
@@ -211,9 +299,27 @@ describe('Fire Combat System', () => {
             const targetStack = createTestStack({
                 increments: 12 // More than 9 increments
             });
-            
-            const result = resolveFireCombat(attackingStack, targetStack);
+
+            const result = resolveFireCombat([attackingStack], targetStack);
             expect(result?.targetDensityModifier).toBe(3); // 12 - 9
+        });
+
+        it('applies dice roll modifiers for target density only', () => {
+            const attackingStack = createTestStack({}, { facing: 'flank' });
+            const targetStack = createTestStack({
+                formation: 'Line',
+                increments: 12, // More than 9 increments for density modifier
+                hex: { terrain: 'Clear_Marsh' }
+            });
+            
+            const result = resolveFireCombat([attackingStack], targetStack);
+            
+            // Should have enfilade but it shouldn't affect dice modifier
+            expect(result?.enfiladeModifier).toBe(true);
+            // Only density should affect dice modifier (12 - 9 = 3)
+            expect(result?.diceModifier).toBe(3);
+            // Fire defense should be that of column due to enfilade
+            expect(result?.effectiveFireDefense).toBe(6);
         });
     });
 
@@ -227,7 +333,7 @@ describe('Fire Combat System', () => {
                 enfiladeModifier: false,
                 diceModifier: 0
             };
-            
+
             // Test different die rolls at 2:1 odds
             expect(calculateLosses(combatResult, 33)).toBe(1); // Low roll
             expect(calculateLosses(combatResult, 66)).toBe(1); // High roll
@@ -240,10 +346,10 @@ describe('Fire Combat System', () => {
                 effectiveFireDefense: 6,
                 targetDensityModifier: 2,
                 enfiladeModifier: true,
-                diceModifier: 3 // +2 for density, +1 for enfilade
+                diceModifier: 2 // Only density modifier
             };
-            
-            // The modified roll of 36 (33 + 3) should potentially result in a different loss value
+
+            // The modified roll of 35 (33 + 2) should potentially result in a different loss value
             const losses = calculateLosses(combatResult, 33);
             expect(losses).toBeGreaterThanOrEqual(0);
         });

@@ -42,11 +42,11 @@ function calculateUnitFireValue(unit: Unit, isOpportunityFire: boolean): number 
         
         switch (unit.formation) {
             case 'Line':
-                // Max of 4 increments for line
+                // Max of 4 increments for line * multiplier
                 fireValue = Math.min(4, unit.increments) * multiplier;
                 break;
             case 'Skirmish':
-                // Max of 3 increments for skirmish
+                // Max of 3 increments for skirmish * multiplier
                 fireValue = Math.min(3, unit.increments) * multiplier;
                 break;
             case 'Carre':
@@ -104,31 +104,35 @@ function getBaseFireDefense(unit: Unit): number {
     return defenseValue;
 }
 
-function calculateStackFireDefense(targetStack: Stack, attackingStack: Stack): number {
+function calculateStackFireDefense(targetStack: Stack, attackingStacks: Stack[]): number {
     const massedTargetModifier = getMassedTargetModifier(targetStack);
-    const baseFireDefense = getBaseFireDefense(targetStack.units[0]);
+    const targetUnit = targetStack.units[0];
     
-    if (targetStack.units[0].formation === 'Line' && attackingStack.facing === 'flank') {
+    // Check for enfilade - use column defense if any attacking stack is firing from flank
+    if (targetUnit.formation === 'Line' && 
+        attackingStacks.some(stack => stack.facing === 'flank')) {
         const unitWithColumnFormation = {
-            ...targetStack.units[0],
+            ...targetUnit,
             formation: 'Column' as Formation
         };
         return getBaseFireDefense(unitWithColumnFormation);
     }
 
-    if (targetStack.units[0].formation === 'Line' && getTotalIncrements(targetStack) > 6) {
+    // Check for doubled files in line
+    if (targetUnit.formation === 'Line' && getTotalIncrements(targetStack) > 6) {
         const unitWithColumnFormation = {
-            ...targetStack.units[0],
+            ...targetUnit,
             formation: 'Column' as Formation
         };
         return getBaseFireDefense(unitWithColumnFormation);
     }
 
-    if (targetStack.units[0].formation === 'Carre' && getTotalIncrements(targetStack) > 9) {
+    // Check for large square
+    if (targetUnit.formation === 'Carre' && getTotalIncrements(targetStack) > 9) {
         return 4;
     }
 
-    return baseFireDefense;
+    return getBaseFireDefense(targetUnit);
 }
 
 function getTotalIncrements(stack: Stack): number {
@@ -142,33 +146,41 @@ function getMassedTargetModifier(stack: Stack): number {
 }
 
 export function resolveFireCombat(
-    attackingStack: Stack, 
+    attackingStacks: Stack[], 
     targetStack: Stack, 
     isOpportunityFire: boolean = false
 ): FireCombatResult | undefined {
-    const fireValue = calculateStackFireValue(attackingStack, isOpportunityFire);
-    const fireDefense = calculateStackFireDefense(targetStack, attackingStack);
+    // Calculate total fire value from all attacking stacks
+    const totalFireValue = attackingStacks.reduce((total, stack) => {
+        return total + calculateStackFireValue(stack, isOpportunityFire);
+    }, 0);
+    
+    const fireDefense = calculateStackFireDefense(targetStack, attackingStacks);
     
     // Calculate odds (15.4)
-    const rawOdds = fireValue / fireDefense;
+    const rawOdds = totalFireValue / fireDefense;
     
     // Apply odds limits (15.4.3)
     if (rawOdds < 0.33) return undefined; // Not permitted below 1:3
     
     // Cap the odds at 10:1 as per rule 15.4.3
-    const cappedOdds = rawOdds > 10 ? 10 : rawOdds;
+    const cappedOdds = Math.min(rawOdds, 10);
 
     const targetDensityModifier = getMassedTargetModifier(targetStack);
-    const enfiladeModifier = attackingStack.facing === 'flank' && 
-                            targetStack.units[0].formation === 'Line';
+    
+    // Enfilade is handled in fire defense calculation, not as a die modifier
+    const enfiladeModifier = attackingStacks.some(stack => 
+        stack.facing === 'flank' && targetStack.units[0].formation === 'Line'
+    );
 
     return {
-        odds: Number(cappedOdds.toFixed(2)), // Ensure we get a clean number for comparison
-        effectiveFireValue: fireValue,
+        odds: Number(cappedOdds.toFixed(2)),
+        effectiveFireValue: totalFireValue,
         effectiveFireDefense: fireDefense,
         targetDensityModifier,
         enfiladeModifier,
-        diceModifier: targetDensityModifier + (enfiladeModifier ? 1 : 0)
+        // Only target density affects the die roll modifier
+        diceModifier: targetDensityModifier
     };
 }
 
