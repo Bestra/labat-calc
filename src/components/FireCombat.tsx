@@ -67,14 +67,14 @@ function NumberInput({ value, onChange, min, max, label }: {
 
   return (
     <div>
-      <label className="block text-sm font-medium">{label}</label>
-      <div className="flex border rounded overflow-hidden">
+      <label className="block text-sm font-medium mb-1">{label}</label>
+      <div className="flex border rounded overflow-hidden shadow-sm">
         <button 
           type="button"
           onClick={decrement}
-          className="px-3 py-1 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 touch-manipulation"
+          className="px-4 py-2 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 touch-manipulation text-lg font-medium"
         >
-          -
+          −
         </button>
         <input 
           type="number"
@@ -83,16 +83,24 @@ function NumberInput({ value, onChange, min, max, label }: {
           min={min}
           max={max}
           value={value}
-          onChange={(e) => onChange(parseInt(e.target.value) || min)}
-          className="w-full text-center p-1 border-x"
+          onChange={(e) => {
+            const val = parseInt(e.target.value);
+            if (!isNaN(val)) {
+              onChange(Math.max(min, Math.min(max, val)));
+            }
+          }}
+          className="w-full text-center p-2 text-lg"
         />
         <button 
           type="button"
           onClick={increment}
-          className="px-3 py-1 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 touch-manipulation"
+          className="px-4 py-2 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 touch-manipulation text-lg font-medium"
         >
           +
         </button>
+      </div>
+      <div className="text-xs text-gray-500 mt-1">
+        Min: {min}, Max: {max}
       </div>
     </div>
   );
@@ -125,13 +133,13 @@ function UnitEditor({ unit, onChange, nationality }: UnitEditorProps) {
 
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div>
           <label className="block text-sm font-medium">Unit Type</label>
           <select 
             value={unit.unitType}
             onChange={(e) => handleChange('unitType', e.target.value)}
-            className="w-full border rounded p-1"
+            className="w-full border rounded p-2"
           >
             {UNIT_TYPES.map(type => (
               <option key={type} value={type}>{type}</option>
@@ -143,7 +151,7 @@ function UnitEditor({ unit, onChange, nationality }: UnitEditorProps) {
           <select 
             value={unit.unitClass}
             onChange={(e) => handleChange('unitClass', e.target.value)}
-            className="w-full border rounded p-1"
+            className="w-full border rounded p-2"
           >
             {unitClasses.map(cls => (
               <option key={cls} value={cls}>{cls}</option>
@@ -155,7 +163,7 @@ function UnitEditor({ unit, onChange, nationality }: UnitEditorProps) {
           <select 
             value={unit.formation}
             onChange={(e) => handleChange('formation', e.target.value)}
-            className="w-full border rounded p-1"
+            className="w-full border rounded p-2"
           >
             {FORMATIONS.map(formation => (
               <option key={formation} value={formation}>{formation}</option>
@@ -167,7 +175,7 @@ function UnitEditor({ unit, onChange, nationality }: UnitEditorProps) {
           <select 
             value={unit.hex.terrain}
             onChange={(e) => handleHexChange('terrain', e.target.value)}
-            className="w-full border rounded p-1"
+            className="w-full border rounded p-2"
           >
             {TERRAINS.map(terrain => (
               <option key={terrain} value={terrain}>{terrain.replace('_', ' ')}</option>
@@ -357,19 +365,23 @@ function DiceRollTable({ odds, diceModifier }: { odds: number, diceModifier: num
   const ranges = getLossRanges(odds);
 
   return (
-    <div className="space-y-2">
-      <h4 className="font-medium">Loss Table</h4>
-      <div className="grid grid-cols-3 gap-2 text-sm">
-        <div className="font-medium">Die Roll</div>
-        <div className="font-medium">Modified</div>
-        <div className="font-medium">Loss</div>
-        {ranges.map((range, i) => (
-          <React.Fragment key={i}>
-            <div>{range.low}-{range.high}</div>
-            <div>{range.low + diceModifier}-{range.high + diceModifier}</div>
-            <div>{range.loss} increment{range.loss !== 1 ? 's' : ''}</div>
-          </React.Fragment>
-        ))}
+    <div className="space-y-2 overflow-x-auto">
+      <h4 className="font-medium sticky left-0">Loss Table</h4>
+      <div className="min-w-[300px]">
+        <div className="grid grid-cols-3 gap-2 text-sm bg-gray-50 p-2 sticky top-0">
+          <div className="font-medium">Die Roll</div>
+          <div className="font-medium">Modified</div>
+          <div className="font-medium">Loss</div>
+        </div>
+        <div className="space-y-1 mt-1">
+          {ranges.map((range, i) => (
+            <div key={i} className="grid grid-cols-3 gap-2 text-sm py-1 border-b last:border-0 hover:bg-gray-50">
+              <div>{range.low}-{range.high}</div>
+              <div>{range.low + diceModifier}-{range.high + diceModifier}</div>
+              <div>{range.loss} increment{range.loss !== 1 ? 's' : ''}</div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -485,31 +497,31 @@ export function FireCombat() {
   };
 
   return (
-    <div className="w-full max-w-6xl mx-auto p-4 space-y-4">
+    <div className="w-full mx-auto p-2 sm:p-4 space-y-4">
       <Card>
         <CardHeader>
           <CardTitle>Fire Combat Calculator</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex gap-4 mb-4">
-            <div>
+          <div className="flex flex-col sm:flex-row gap-4 mb-4">
+            <div className="flex-1">
               <label className="block text-sm font-medium">Attacker Nationality</label>
               <select 
                 value={attackerNationality}
                 onChange={(e) => setAttackerNationality(e.target.value as Nationality)}
-                className="border rounded p-1"
+                className="w-full border rounded p-2"
               >
                 {NATIONALITIES.map(nat => (
                   <option key={nat} value={nat}>{nat}</option>
                 ))}
               </select>
             </div>
-            <div>
+            <div className="flex-1">
               <label className="block text-sm font-medium">Defender Nationality</label>
               <select 
                 value={defenderNationality}
                 onChange={(e) => setDefenderNationality(e.target.value as Nationality)}
-                className="border rounded p-1"
+                className="w-full border rounded p-2"
               >
                 {NATIONALITIES.map(nat => (
                   <option key={nat} value={nat}>{nat}</option>
@@ -520,26 +532,33 @@ export function FireCombat() {
 
           <div>
             <h3 className="text-lg font-semibold mb-2">Attacking Stacks</h3>
-            <div className="space-y-2">
+            <div className="space-y-4">
               {attackingStacks.map((stack, index) => (
-                <div key={index}>
-                  <div className="flex items-center gap-4 mb-2">
-                    <h3>Attacking Stack {index + 1}</h3>
+                <div key={index} className="border rounded p-2 sm:p-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-2">
+                    <h3 className="text-base font-medium">Stack {index + 1}</h3>
                     <div className="flex items-center gap-2">
                       <input
                         type="checkbox"
                         id={`targetOfDefender-${index}`}
                         checked={stack.isTargetOfDefender}
                         onChange={(e) => handleStackTargetChange(index, e.target.checked)}
+                        className="w-4 h-4"
                       />
-                      <label htmlFor={`targetOfDefender-${index}`}>Will be target of defender</label>
+                      <label htmlFor={`targetOfDefender-${index}`} className="text-sm">Target of defender</label>
                     </div>
+                    {attackingStacks.length > 1 && (
+                      <button 
+                        onClick={() => removeAttackingStack(index)}
+                        className="sm:ml-auto text-red-500 hover:text-red-700 text-sm px-2 py-1 rounded border border-red-500 hover:border-red-700"
+                      >
+                        Remove Stack
+                      </button>
+                    )}
                   </div>
                   <StackEditor
                     stack={stack}
                     onChange={(updatedStack) => updateAttackingStack(index, updatedStack)}
-                    onRemove={() => removeAttackingStack(index)}
-                    showRemoveButton={attackingStacks.length > 1}
                     nationality={attackerNationality}
                   />
                   {renderFireValueBreakdown(stack)}
@@ -547,16 +566,16 @@ export function FireCombat() {
               ))}
               <button 
                 onClick={addAttackingStack}
-                className="bg-blue-500 text-white px-4 py-2 rounded mt-4"
+                className="w-full sm:w-auto bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded"
               >
                 Add Attacking Stack
               </button>
             </div>
           </div>
 
-          <div>
+          <div className="mt-6">
             <h3 className="text-lg font-semibold mb-2">Target Stack</h3>
-            <div>
+            <div className="border rounded p-2 sm:p-4">
               <StackEditor
                 stack={targetStack}
                 onChange={setTargetStack}
@@ -566,18 +585,19 @@ export function FireCombat() {
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 mt-4">
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
                 checked={isOpportunityFire}
                 onChange={(e) => setIsOpportunityFire(e.target.checked)}
+                className="w-4 h-4"
               />
-              Opportunity Fire
+              <span className="text-sm">Opportunity Fire</span>
             </label>
             <button 
               onClick={calculateCombat}
-              className="bg-green-500 text-white px-4 py-2 rounded"
+              className="w-full sm:w-auto bg-green-500 hover:bg-green-600 text-white px-6 py-2 rounded"
             >
               Calculate Combat
             </button>
@@ -585,61 +605,67 @@ export function FireCombat() {
 
           {combatResult && (
             <div className="mt-4 space-y-4">
-              <div className="p-4 border rounded">
-                <h3 className="text-lg font-semibold mb-2">Combat Result</h3>
-                <div className="space-y-2">
-                  <p>Total Attack Value: {combatResult.effectiveFireValue}</p>
-                  <p>Target Defense: {combatResult.effectiveFireDefense}</p>
-                  <p>Odds: {combatResult.odds}:1</p>
-                  <p>Target Density Modifier: +{combatResult.targetDensityModifier}</p>
-                  {combatResult.enfiladeModifier && (
-                    <p>Enfilade Attack</p>
-                  )}
+              <div className="sticky top-0 z-10 bg-white border-b">
+                <div className="p-3 sm:p-4 border rounded bg-white">
+                  <h3 className="text-lg font-semibold mb-2">Combat Result</h3>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                    <p><span className="text-gray-600">Attack:</span> {combatResult.effectiveFireValue}</p>
+                    <p><span className="text-gray-600">Defense:</span> {combatResult.effectiveFireDefense}</p>
+                    <p><span className="text-gray-600">Odds:</span> {combatResult.odds}:1</p>
+                    <p><span className="text-gray-600">DRM:</span> +{combatResult.targetDensityModifier}</p>
+                    {combatResult.enfiladeModifier && (
+                      <p className="col-span-full text-blue-600">Enfilade Attack</p>
+                    )}
+                  </div>
                 </div>
               </div>
 
               {attackingStacks.some(s => s.isTargetOfDefender) && (
-                <div className="p-4 border rounded">
-                  <h4 className="font-semibold mt-2">Defender's Return Fire:</h4>
-                  {attackingStacks.map((stack, idx) => {
-                    if (!stack.isTargetOfDefender) return null;
-                    const defenderResult = resolveFireCombat([targetStack], stack);
-                    if (!defenderResult) return null;
-                    return (
-                      <div key={`defender-${idx}`} className="ml-4">
-                        <div>vs Stack {idx + 1}:</div>
-                        <div>Odds: {defenderResult.odds}:1</div>
-                        <div>Fire Value: {defenderResult.effectiveFireValue}</div>
-                        <div>Fire Defense: {defenderResult.effectiveFireDefense}</div>
-                      </div>
-                    );
-                  })}
+                <div className="p-3 sm:p-4 border rounded">
+                  <h4 className="font-semibold mb-2">Defender's Return Fire:</h4>
+                  <div className="space-y-4">
+                    {attackingStacks.map((stack, idx) => {
+                      if (!stack.isTargetOfDefender) return null;
+                      const defenderResult = resolveFireCombat([targetStack], stack);
+                      if (!defenderResult) return null;
+                      return (
+                        <div key={`defender-${idx}`} className="ml-2 p-2 bg-gray-50 rounded">
+                          <div className="font-medium">vs Stack {idx + 1}</div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-sm">
+                            <div>Odds: {defenderResult.odds}:1</div>
+                            <div>Fire Value: {defenderResult.effectiveFireValue}</div>
+                            <div>Fire Defense: {defenderResult.effectiveFireDefense}</div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
-              <div className="p-4 border rounded">
+              <div className="p-3 sm:p-4 border rounded">
                 <h3 className="text-lg font-semibold mb-4">Calculate Losses</h3>
                 <div className="space-y-4">
-                  {combatResult && (
-                    <DiceRollTable 
-                      odds={combatResult.odds} 
-                      diceModifier={combatResult.diceModifier}
-                    />
-                  )}
-                  <NumberInput
-                    label="Enter Die Roll (1-66)"
-                    value={dieRoll}
-                    onChange={(value) => setDieRoll(value)}
-                    min={1}
-                    max={66}
+                  <DiceRollTable 
+                    odds={combatResult.odds} 
+                    diceModifier={combatResult.diceModifier}
                   />
-                  {dieRoll > 0 && combatResult && (
+                  <div className="max-w-xs">
+                    <NumberInput
+                      label="Enter Die Roll (1-66)"
+                      value={dieRoll}
+                      onChange={(value) => setDieRoll(value)}
+                      min={1}
+                      max={66}
+                    />
+                  </div>
+                  {dieRoll > 0 && (
                     <div className="bg-gray-50 p-3 rounded border">
                       <p className="text-sm text-gray-600 mb-1">
                         Die Roll: {dieRoll} 
                         {combatResult.diceModifier > 0 && (
                           <span>
-                            {' '}(+{combatResult.diceModifier} modifier = {dieRoll + combatResult.diceModifier})
+                            {' '}(+{combatResult.diceModifier} = {dieRoll + combatResult.diceModifier})
                           </span>
                         )}
                       </p>
