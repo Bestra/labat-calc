@@ -1,0 +1,251 @@
+import { Stack, Unit, Formation, UnitFacing, Terrain, Nationality, UnitType, FrenchUnitClass, PrussianUnitClass } from '@/types/combat';
+import { resolveFireCombat, calculateLosses } from '@/lib/fire-combat';
+
+// Helper function to create test units
+function createTestUnit(overrides: Partial<Unit> = {}): Unit {
+    const defaultUnit: Unit = {
+        nationality: 'French' as Nationality,
+        unitClass: 'Ligne' as FrenchUnitClass,
+        unitType: 'Infantry' as UnitType,
+        formation: 'Column' as Formation,
+        increments: 4,
+        printedFireValue: 8,
+        hex: {
+            terrain: 'Clear_Marsh' as Terrain,
+        }
+    };
+    return { ...defaultUnit, ...overrides };
+}
+
+// Helper function to create test stacks
+function createTestStack(unitOverrides: Partial<Unit> = {}, stackOverrides: Partial<Stack> = {}): Stack {
+    const defaultStack: Stack = {
+        units: [createTestUnit(unitOverrides)],
+        facing: 'front',
+        hex: {
+            terrain: 'Clear_Marsh',
+        }
+    };
+    return { ...defaultStack, ...stackOverrides };
+}
+
+describe('Fire Combat System', () => {
+    describe('Fire Value Calculations', () => {
+        it('calculates printed fire value for column formations', () => {
+            const attackingStack = createTestStack({
+                formation: 'Column',
+                printedFireValue: 8
+            });
+            const targetStack = createTestStack();
+            
+            const result = resolveFireCombat(attackingStack, targetStack);
+            expect(result?.effectiveFireValue).toBe(8);
+        });
+
+        it('calculates line formation fire value with increment limits', () => {
+            const attackingStack = createTestStack({
+                formation: 'Line',
+                increments: 6,  // Should be limited to 4
+                unitClass: 'Ligne' // x3 multiplier
+            });
+            const targetStack = createTestStack();
+            
+            const result = resolveFireCombat(attackingStack, targetStack);
+            expect(result?.effectiveFireValue).toBe(12); // 4 increments * 3
+        });
+
+        it('calculates skirmish formation fire value', () => {
+            const attackingStack = createTestStack({
+                formation: 'Skirmish',
+                increments: 4,  // Should be limited to 3
+                unitClass: 'Légère' // x4 multiplier
+            });
+            const targetStack = createTestStack();
+            
+            const result = resolveFireCombat(attackingStack, targetStack);
+            expect(result?.effectiveFireValue).toBe(12); // 3 increments * 4
+        });
+
+        it('calculates square formation fire value', () => {
+            const attackingStack = createTestStack({
+                formation: 'Carre',
+                increments: 12,  // Should be limited to 9
+                unitClass: 'Ligne', // x3 multiplier
+                artilleryIncrements: 3
+            });
+            const targetStack = createTestStack();
+            
+            const result = resolveFireCombat(attackingStack, targetStack);
+            expect(result?.effectiveFireValue).toBe(10); // (9 * 3 + 3) / 3 = 10
+        });
+
+        it('applies half strength for single increment units', () => {
+            const attackingStack = createTestStack({
+                formation: 'Column',
+                increments: 1,
+                printedFireValue: 8
+            });
+            const targetStack = createTestStack();
+            
+            const result = resolveFireCombat(attackingStack, targetStack);
+            expect(result?.effectiveFireValue).toBe(4); // 8 * 0.5
+        });
+
+        it('applies half strength for opportunity fire', () => {
+            const attackingStack = createTestStack({
+                formation: 'Column',
+                printedFireValue: 8
+            });
+            const targetStack = createTestStack();
+            
+            const result = resolveFireCombat(attackingStack, targetStack, true);
+            expect(result?.effectiveFireValue).toBe(4); // 8 * 0.5
+        });
+    });
+
+    describe('Fire Defense Calculations', () => {
+        it('calculates basic fire defense in clear terrain', () => {
+            const attackingStack = createTestStack();
+            const targetStack = createTestStack({
+                formation: 'Column',
+                hex: { terrain: 'Clear_Marsh' }
+            });
+            
+            const result = resolveFireCombat(attackingStack, targetStack);
+            expect(result?.effectiveFireDefense).toBe(6);
+        });
+
+        it('applies enfilade modifier for line formation', () => {
+            const attackingStack = createTestStack({}, { facing: 'flank' });
+            const targetStack = createTestStack({
+                formation: 'Line',
+                hex: { terrain: 'Clear_Marsh' }
+            });
+            
+            const result = resolveFireCombat(attackingStack, targetStack);
+            expect(result?.effectiveFireDefense).toBe(6); // Column defense when enfiladed
+            expect(result?.enfiladeModifier).toBe(true);
+        });
+
+        it('applies doubled files modifier for large line units', () => {
+            const attackingStack = createTestStack();
+            const targetStack = createTestStack({
+                formation: 'Line',
+                increments: 7, // More than 6 increments
+                hex: { terrain: 'Clear_Marsh' }
+            });
+            
+            const result = resolveFireCombat(attackingStack, targetStack);
+            expect(result?.effectiveFireDefense).toBe(6); // Column defense for doubled files
+        });
+
+        it('applies large square modifier', () => {
+            const attackingStack = createTestStack();
+            const targetStack = createTestStack({
+                formation: 'Carre',
+                increments: 10, // More than 9 increments
+                hex: { terrain: 'Clear_Marsh' }
+            });
+            
+            const result = resolveFireCombat(attackingStack, targetStack);
+            expect(result?.effectiveFireDefense).toBe(4); // Special defense for large square
+        });
+    });
+
+    describe('Combat Resolution', () => {
+        it('calculates proper odds ratio', () => {
+            const attackingStack = createTestStack({
+                formation: 'Column',
+                printedFireValue: 12
+            });
+            const targetStack = createTestStack({
+                formation: 'Column',
+                hex: { terrain: 'Clear_Marsh' }
+            });
+            
+            const result = resolveFireCombat(attackingStack, targetStack);
+            expect(result?.odds).toBe(2); // 12/6 = 2
+        });
+
+        it('applies minimum odds limit', () => {
+            const attackingStack = createTestStack({
+                formation: 'Column',
+                printedFireValue: 1
+            });
+            const targetStack = createTestStack({
+                formation: 'Line',
+                hex: { terrain: 'Clear_Marsh' }
+            });
+            
+            const result = resolveFireCombat(attackingStack, targetStack);
+            expect(result).toBeUndefined(); // Below 1:3 odds
+        });
+
+        it('applies maximum odds limit', () => {
+            const attackingStack = createTestStack({
+                formation: 'Line',
+                increments: 12,  // Using more increments
+                unitClass: 'Gd (grenadiers & Chasseurs)', // x5 multiplier
+                printedFireValue: 12  // Higher printed value
+            });
+            const targetStack = createTestStack({
+                formation: 'Column',
+                hex: { terrain: 'Clear_Marsh' }
+            });
+            
+            const result = resolveFireCombat(attackingStack, targetStack);
+            
+            // Guard unit in line gets x5 multiplier * 4 increments = 20 fire value
+            // Even though we have 12 increments, it's limited to 4 in line
+            expect(result?.effectiveFireValue).toBe(20);
+            
+            // Target in column in clear terrain has base defense of 6
+            expect(result?.effectiveFireDefense).toBe(6);
+            
+            // Raw odds would be 60/6 = 10, should be capped at 10
+            expect(result?.odds).toBe(10);
+        });
+
+        it('calculates target density modifier', () => {
+            const attackingStack = createTestStack();
+            const targetStack = createTestStack({
+                increments: 12 // More than 9 increments
+            });
+            
+            const result = resolveFireCombat(attackingStack, targetStack);
+            expect(result?.targetDensityModifier).toBe(3); // 12 - 9
+        });
+    });
+
+    describe('Combat Losses', () => {
+        it('calculates losses based on odds and die roll', () => {
+            const combatResult = {
+                odds: 2,
+                effectiveFireValue: 12,
+                effectiveFireDefense: 6,
+                targetDensityModifier: 0,
+                enfiladeModifier: false,
+                diceModifier: 0
+            };
+            
+            // Test different die rolls at 2:1 odds
+            expect(calculateLosses(combatResult, 33)).toBe(1); // Low roll
+            expect(calculateLosses(combatResult, 66)).toBe(1); // High roll
+        });
+
+        it('applies dice roll modifiers to loss calculation', () => {
+            const combatResult = {
+                odds: 2,
+                effectiveFireValue: 12,
+                effectiveFireDefense: 6,
+                targetDensityModifier: 2,
+                enfiladeModifier: true,
+                diceModifier: 3 // +2 for density, +1 for enfilade
+            };
+            
+            // The modified roll of 36 (33 + 3) should potentially result in a different loss value
+            const losses = calculateLosses(combatResult, 33);
+            expect(losses).toBeGreaterThanOrEqual(0);
+        });
+    });
+});

@@ -92,11 +92,17 @@ const LignyFireEffects = {
   // Helper function to get fire effect multiplier
   export function getFireEffect(
     nationality: keyof typeof LignyFireEffects,
-    unitType: keyof typeof LignyFireEffects[keyof typeof LignyFireEffects],
-    formation: keyof typeof LignyFireEffects[keyof typeof LignyFireEffects][keyof typeof LignyFireEffects[keyof typeof LignyFireEffects]],
+    unitType: string,
+    formation: string
   ): string | null {
     try {
-      return LignyFireEffects[nationality][unitType][formation] ?? null;
+      const effectsForNation = LignyFireEffects[nationality];
+      if (!effectsForNation) return null;
+  
+      const effectsForUnitType = effectsForNation[unitType as keyof typeof effectsForNation];
+      if (!effectsForUnitType) return null;
+  
+      return effectsForUnitType[formation as keyof typeof effectsForUnitType] ?? null;
     } catch (error) {
       return null;
     }
