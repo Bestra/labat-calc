@@ -59,12 +59,24 @@ function createTestUnit(overrides: Partial<Unit> = {}): Unit {
     formation: 'Column',
     printedIncrements: 4,
     printedFireValue: 8,
+    meleeValue: 6,
     losses: 0,
     hex: {
       terrain: 'Clear_Marsh',
     }
   };
   return { ...defaultUnit, ...overrides };
+}
+
+function createTestStack(unitOverrides: Partial<Unit> = {}, stackOverrides: Partial<Stack> = {}): Stack {
+  const defaultStack: Stack = {
+    units: [createTestUnit(unitOverrides)],
+    facing: 'front',
+    hex: {
+      terrain: 'Clear_Marsh',
+    }
+  };
+  return { ...defaultStack, ...stackOverrides };
 }
 
 interface UnitEditorProps {
@@ -338,7 +350,48 @@ function UnitList({ units, onChange }: { units: Unit[], onChange: (units: Unit[]
   );
 }
 
-function StackEditor({ stack, onChange, onRemove, showRemoveButton = false, nationality }: StackEditorProps) {
+function StackSummary({ stack, isOpportunityFire = false }: { stack: Stack, isOpportunityFire?: boolean }) {
+  const unit = stack.units[0];
+  const totalIncrements = stack.units.reduce((sum, u) => sum + (u.printedIncrements - (u.losses || 0)), 0);
+  
+  // Calculate actual fire value using the combat system
+  const effectiveFireValue = calculateStackFireValue(stack, isOpportunityFire);
+  
+  // Calculate defense using a dummy attacking stack that doesn't affect the target
+  const dummyStack = createTestStack();
+  const defenseResult = resolveFireCombat([dummyStack], stack);
+  const effectiveDefense = defenseResult?.effectiveFireDefense || 6;
+  
+  return (
+    <div className="p-3 bg-gray-50 rounded border">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+        <div>
+          <span className="text-gray-600">Formation:</span> {unit.formation}
+        </div>
+        <div>
+          <span className="text-gray-600">Units:</span> {stack.units.length}
+        </div>
+        <div>
+          <span className="text-gray-600">Fire Value:</span> {effectiveFireValue}
+          {isOpportunityFire && <span className="text-xs text-gray-500 ml-1">(opp. fire)</span>}
+        </div>
+        <div>
+          <span className="text-gray-600">Defense:</span> {effectiveDefense}
+        </div>
+        <div>
+          <span className="text-gray-600">Total Inc.:</span> {totalIncrements}
+        </div>
+        <div>
+          <span className="text-gray-600">Losses:</span> {unit.losses || 0}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StackEditor({ stack, onChange, onRemove, showRemoveButton = false, nationality, isOpportunityFire = false }: StackEditorProps & { isOpportunityFire?: boolean }) {
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  
   const handleUnitChange = (newUnits: Unit[]) => {
     onChange({ ...stack, units: newUnits });
   };
@@ -358,17 +411,26 @@ function StackEditor({ stack, onChange, onRemove, showRemoveButton = false, nati
   return (
     <div className="p-4 border rounded space-y-4">
       <div className="flex justify-between items-center mb-4">
-        <div>
-          <label className="block text-sm font-medium">Facing</label>
-          <select 
-            value={stack.facing}
-            onChange={(e) => onChange({ ...stack, facing: e.target.value as UnitFacing })}
-            className="border rounded p-1"
+        <div className="flex items-center space-x-4">
+          <button
+            onClick={() => setIsCollapsed(!isCollapsed)}
+            className="text-gray-600 hover:text-gray-800"
+            title={isCollapsed ? "Expand" : "Collapse"}
           >
-            {FACINGS.map(facing => (
-              <option key={facing} value={facing}>{facing}</option>
-            ))}
-          </select>
+            {isCollapsed ? "+" : "-"}
+          </button>
+          <div>
+            <label className="block text-sm font-medium">Facing</label>
+            <select 
+              value={stack.facing}
+              onChange={(e) => onChange({ ...stack, facing: e.target.value as UnitFacing })}
+              className="border rounded p-1"
+            >
+              {FACINGS.map(facing => (
+                <option key={facing} value={facing}>{facing}</option>
+              ))}
+            </select>
+          </div>
         </div>
         <div className="space-x-2">
           <button 
@@ -387,10 +449,15 @@ function StackEditor({ stack, onChange, onRemove, showRemoveButton = false, nati
           )}
         </div>
       </div>
-      <UnitList 
-        units={stack.units}
-        onChange={handleUnitChange}
-      />
+      
+      {isCollapsed ? (
+        <StackSummary stack={stack} isOpportunityFire={isOpportunityFire} />
+      ) : (
+        <UnitList 
+          units={stack.units}
+          onChange={handleUnitChange}
+        />
+      )}
     </div>
   );
 }
@@ -716,6 +783,7 @@ export function FireCombat() {
                     stack={stack}
                     onChange={(updatedStack) => updateAttackingStack(index, updatedStack)}
                     nationality={attackerNationality}
+                    isOpportunityFire={isOpportunityFire}
                   />
                   {renderFireValueBreakdown(stack)}
                 </div>
@@ -736,6 +804,7 @@ export function FireCombat() {
                 stack={targetStack}
                 onChange={setTargetStack}
                 nationality={defenderNationality}
+                isOpportunityFire={false}
               />
               {renderFireValueBreakdown(targetStack)}
             </div>
