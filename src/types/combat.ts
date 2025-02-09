@@ -69,7 +69,9 @@ export type Unit = {
     formation: Formation;
     printedIncrements: number;
     printedFireValue: number;
+    meleeValue: number; // Added melee value
     artilleryIncrements?: number; // For units in square with artillery
+    losses: number; // Track combat losses
     hex: {
         terrain: Terrain;
         x?: number;

@@ -18,9 +18,9 @@ function isArtilleryUnit(unit: Unit): unit is ArtilleryUnit {
 }
 
 export function calculateStackFireValue(stack: Stack, isOpportunityFire: boolean = false): number {
-    return stack.units.reduce((total, unit) => {
-        return total + calculateUnitFireValue(unit, isOpportunityFire);
-    }, 0);
+    // Only use top unit for fire value, ignoring other units in stack
+    if (stack.units.length === 0) return 0;
+    return calculateUnitFireValue(stack.units[0], isOpportunityFire);
 }
 
 function calculateUnitFireValue(unit: Unit, isOpportunityFire: boolean): number {
@@ -36,10 +36,15 @@ function calculateUnitFireValue(unit: Unit, isOpportunityFire: boolean): number 
     );
     if (!fireEffect) return 0;
 
+    // Return 0 if losses equal or exceed printed increments
+    const effectiveIncrements = Math.max(0, unit.printedIncrements - (unit.losses || 0));
+    if (effectiveIncrements <= 0) return 0;
+
     let fireValue = 0;
 
     if (fireEffect === "Printed") {
-        fireValue = unit.printedFireValue;
+        // Scale fire value by remaining increments
+        fireValue = Math.floor((unit.printedFireValue * effectiveIncrements) / unit.printedIncrements);
     } else if (fireEffect === "NP") {
         return 0;
     } else {
@@ -48,28 +53,28 @@ function calculateUnitFireValue(unit: Unit, isOpportunityFire: boolean): number 
         switch (unit.formation) {
             case 'Line':
                 // Max of 4 increments for line * multiplier
-                fireValue = Math.min(4, unit.printedIncrements) * multiplier;
+                fireValue = Math.min(4, effectiveIncrements) * multiplier;
                 break;
             case 'Skirmish':
                 // Max of 3 increments for skirmish * multiplier
-                fireValue = Math.min(3, unit.printedIncrements) * multiplier;
+                fireValue = Math.min(3, effectiveIncrements) * multiplier;
                 break;
             case 'Carre':
                 // (Up to 9 increments x multiplier + artillery) / 3
-                const effectiveIncrements = Math.min(9, unit.printedIncrements);
-                fireValue = Math.floor((effectiveIncrements * multiplier + (unit.artilleryIncrements || 0)) / 3);
+                const maxIncrements = Math.min(9, effectiveIncrements);
+                fireValue = Math.floor((maxIncrements * multiplier + (unit.artilleryIncrements || 0)) / 3);
                 break;
             case 'Road_Column':
             case 'Rout':
                 return 0;
             default:
-                // Column, General Order use printed value
-                fireValue = unit.printedFireValue;
+                // Column, General Order use printed value scaled by remaining increments
+                fireValue = Math.floor((unit.printedFireValue * effectiveIncrements) / unit.printedIncrements);
         }
     }
 
     // Apply single increment penalty
-    if (unit.printedIncrements === 1 && ['Column', 'General'].includes(unit.formation)) {
+    if (effectiveIncrements === 1 && ['Column', 'General'].includes(unit.formation)) {
         fireValue = Math.floor(fireValue * 0.5);
     }
 
@@ -103,42 +108,45 @@ function getBaseFireDefense(unit: Unit): number {
         return 6;
     }
     
+    // Line formation in clear terrain gets +2 defense
+    if (unit.formation === 'Line' && terrain === 'Clear_Marsh') {
+        return 8;
+    }
+    
     return defenseValue;
 }
 
 function calculateStackFireDefense(targetStack: Stack, attackingStacks: Stack[]): number {
-    const massedTargetModifier = getMassedTargetModifier(targetStack);
-    const targetUnit = targetStack.units[0];
+    const topUnit = targetStack.units[0];
+    if (!topUnit) return 6;
     
     // Check for enfilade - use column defense if any attacking stack is firing from flank
-    if (targetUnit.formation === 'Line' && 
+    if (topUnit.formation === 'Line' && 
         attackingStacks.some(stack => stack.facing === 'flank')) {
-        const unitWithColumnFormation = {
-            ...targetUnit,
-            formation: 'Column' as Formation
-        };
-        return getBaseFireDefense(unitWithColumnFormation);
+        return getBaseFireDefense({ ...topUnit, formation: 'Column' });
     }
 
     // Check for doubled files in line
-    if (targetUnit.formation === 'Line' && getTotalIncrements(targetStack) > 6) {
-        const unitWithColumnFormation = {
-            ...targetUnit,
-            formation: 'Column' as Formation
-        };
-        return getBaseFireDefense(unitWithColumnFormation);
+    if (topUnit.formation === 'Line' && getTotalIncrements(targetStack) > 6) {
+        return getBaseFireDefense({ ...topUnit, formation: 'Column' });
     }
 
     // Check for large square
-    if (targetUnit.formation === 'Carre' && getTotalIncrements(targetStack) > 9) {
+    if (topUnit.formation === 'Carre' && getTotalIncrements(targetStack) > 9) {
         return 4;
     }
 
-    return getBaseFireDefense(targetUnit);
+    // Line formation in clear terrain gets +2 defense
+    if (topUnit.formation === 'Line' && topUnit.hex.terrain === 'Clear_Marsh') {
+        return 8;
+    }
+
+    // Use top unit's formation for defense value
+    return getBaseFireDefense(topUnit);
 }
 
 function getTotalIncrements(stack: Stack): number {
-    return stack.units.reduce((total, unit) => total + unit.printedIncrements, 0);
+    return stack.units.reduce((total, unit) => total + Math.max(0, unit.printedIncrements - (unit.losses || 0)), 0);
 }
 
 function getMassedTargetModifier(stack: Stack): number {
@@ -160,6 +168,18 @@ export function resolveFireCombat(
     const totalFireValue = attackingStacks.reduce((total, stack) => {
         return total + calculateStackFireValue(stack, isOpportunityFire);
     }, 0);
+    
+    // If there's no fire value (due to losses or formation), return a result with 0s
+    if (totalFireValue === 0) {
+        return {
+            odds: 0,
+            effectiveFireValue: 0,
+            effectiveFireDefense: calculateStackFireDefense(targetStack, attackingStacks),
+            targetDensityModifier: getMassedTargetModifier(targetStack),
+            enfiladeModifier: false,
+            diceModifier: 0
+        };
+    }
     
     const fireDefense = calculateStackFireDefense(targetStack, attackingStacks);
     

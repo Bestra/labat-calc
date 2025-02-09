@@ -10,6 +10,8 @@ function createTestUnit(overrides: Partial<Unit> = {}): Unit {
         formation: 'Column' as Formation,
         printedIncrements: 4,
         printedFireValue: 8,
+        meleeValue: 6,
+        losses: 0,
         hex: {
             terrain: 'Clear_Marsh' as Terrain,
         }
@@ -102,6 +104,60 @@ describe('Fire Combat System', () => {
 
             const result = resolveFireCombat([attackingStack], targetStack, true);
             expect(result?.effectiveFireValue).toBe(4); // 8 * 0.5
+        });
+
+        it('reduces fire value based on losses', () => {
+            const attackingStack = createTestStack({
+                formation: 'Column',
+                printedFireValue: 8,
+                printedIncrements: 4,
+                losses: 2
+            });
+            const targetStack = createTestStack();
+
+            const result = resolveFireCombat([attackingStack], targetStack);
+            expect(result?.effectiveFireValue).toBe(4); // (8 * 2/4) = 4
+        });
+
+        it('handles losses in line formation', () => {
+            const attackingStack = createTestStack({
+                formation: 'Line',
+                printedIncrements: 6,
+                losses: 3,
+                unitClass: 'Ligne', // x3 multiplier
+            });
+            const targetStack = createTestStack();
+
+            const result = resolveFireCombat([attackingStack], targetStack);
+            expect(result?.effectiveFireValue).toBe(9); // 3 remaining increments * 3 multiplier
+        });
+
+        it('handles losses in square formation', () => {
+            const attackingStack = createTestStack({
+                formation: 'Carre',
+                printedIncrements: 12,
+                losses: 4,
+                unitClass: 'Ligne', // x3 multiplier
+                artilleryIncrements: 3
+            });
+            const targetStack = createTestStack();
+
+            const result = resolveFireCombat([attackingStack], targetStack);
+            // (8 remaining increments * 3 + 3 artillery) / 3 = 9
+            expect(result?.effectiveFireValue).toBe(9);
+        });
+
+        it('returns zero fire value when losses equal printed increments', () => {
+            const attackingStack = createTestStack({
+                formation: 'Column',
+                printedFireValue: 8,
+                printedIncrements: 4,
+                losses: 4
+            });
+            const targetStack = createTestStack();
+
+            const result = resolveFireCombat([attackingStack], targetStack);
+            expect(result?.effectiveFireValue).toBe(0);
         });
     });
 
@@ -404,6 +460,56 @@ describe('Fire Combat System', () => {
             // The modified roll of 35 (33 + 2) should potentially result in a different loss value
             const losses = calculateLosses(combatResult, 33);
             expect(losses).toBeGreaterThanOrEqual(0);
+        });
+    });
+
+    describe('Multi-Unit Stack Handling', () => {
+        it('only uses top unit for fire value calculation', () => {
+            const attackingStack = createTestStack({
+                formation: 'Column',
+                printedFireValue: 8
+            });
+            // Add a second unit to the stack
+            attackingStack.units.push(createTestUnit({
+                formation: 'Line',
+                printedFireValue: 12
+            }));
+            const targetStack = createTestStack();
+
+            const result = resolveFireCombat([attackingStack], targetStack);
+            expect(result?.effectiveFireValue).toBe(8); // Should only use top unit's fire value
+        });
+
+        it('uses all units increments for density calculation', () => {
+            const attackingStack = createTestStack();
+            const targetStack = createTestStack({
+                printedIncrements: 8
+            });
+            // Add a second unit with 4 increments
+            targetStack.units.push(createTestUnit({
+                printedIncrements: 4
+            }));
+
+            const result = resolveFireCombat([attackingStack], targetStack);
+            expect(result?.targetDensityModifier).toBe(3); // Total 12 increments should give +3 modifier
+        });
+
+        it('top unit formation applies to all units in stack', () => {
+            const attackingStack = createTestStack();
+            const targetStack = createTestStack({
+                formation: 'Line',
+                printedIncrements: 4
+            });
+            // Add a second unit that would normally have column defense
+            targetStack.units.push(createTestUnit({
+                formation: 'Column',
+                printedIncrements: 4
+            }));
+
+            // If the top unit is in line and the attacker is front facing
+            const result = resolveFireCombat([attackingStack], targetStack);
+            // since the hex has more than 6 units in line, the target should get column defense
+            expect(result?.effectiveFireDefense).toBe(6); // Line formation defense
         });
     });
 });

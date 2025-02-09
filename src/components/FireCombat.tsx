@@ -36,6 +36,8 @@ const DEFAULT_UNIT: Unit = {
   formation: 'Column',
   printedIncrements: 4,
   printedFireValue: 8,
+  meleeValue: 6,
+  losses: 0,
   hex: {
     terrain: 'Clear_Marsh',
   }
@@ -48,6 +50,22 @@ const DEFAULT_STACK: Stack = {
     terrain: 'Clear_Marsh',
   }
 };
+
+function createTestUnit(overrides: Partial<Unit> = {}): Unit {
+  const defaultUnit: Unit = {
+    nationality: 'French',
+    unitClass: 'Ligne',
+    unitType: 'Infantry',
+    formation: 'Column',
+    printedIncrements: 4,
+    printedFireValue: 8,
+    losses: 0,
+    hex: {
+      terrain: 'Clear_Marsh',
+    }
+  };
+  return { ...defaultUnit, ...overrides };
+}
 
 interface UnitEditorProps {
   unit: Unit;
@@ -107,7 +125,20 @@ function NumberInput({ value, onChange, min, max, label }: {
 }
 
 function UnitEditor({ unit, onChange, nationality }: UnitEditorProps) {
-  const unitClasses = nationality === 'French' ? FRENCH_UNIT_CLASSES : PRUSSIAN_UNIT_CLASSES;
+  // Get the correct unit classes based on nationality
+  const unitClasses = React.useMemo(() => {
+    return nationality === 'French' ? FRENCH_UNIT_CLASSES : PRUSSIAN_UNIT_CLASSES;
+  }, [nationality]);
+  
+  // Fix: When nationality changes, always update the unit class
+  React.useEffect(() => {
+    // Always update unit class when nationality changes to ensure type safety
+    onChange({
+      ...unit,
+      nationality, // Ensure nationality is set
+      unitClass: nationality === 'French' ? FRENCH_UNIT_CLASSES[0] : PRUSSIAN_UNIT_CLASSES[0]
+    });
+  }, [nationality]);
 
   const showPrintedFireValue = useMemo(() => {
     // Always need printed value for these formations
@@ -183,9 +214,9 @@ function UnitEditor({ unit, onChange, nationality }: UnitEditorProps) {
           </select>
         </div>
         <NumberInput
-          label="Increments"
+          label="Printed Increments"
           value={unit.printedIncrements}
-          onChange={(value) => handleChange('increments', value)}
+          onChange={(value) => handleChange('printedIncrements', value)}
           min={1}
           max={20}
         />
@@ -207,6 +238,20 @@ function UnitEditor({ unit, onChange, nationality }: UnitEditorProps) {
             max={20}
           />
         )}
+        <NumberInput
+          label="Losses"
+          value={unit.losses || 0}
+          onChange={(value) => handleChange('losses', value)}
+          min={0}
+          max={unit.printedIncrements}
+        />
+        <NumberInput
+          label="Melee Value"
+          value={unit.meleeValue}
+          onChange={(value) => handleChange('meleeValue', value)}
+          min={0}
+          max={20}
+        />
       </div>
     </div>
   );
@@ -220,11 +265,94 @@ interface StackEditorProps {
   nationality: Nationality;
 }
 
+function UnitList({ units, onChange }: { units: Unit[], onChange: (units: Unit[]) => void }) {
+  const moveUp = (index: number) => {
+    if (index <= 0) return;
+    const newUnits = [...units];
+    [newUnits[index - 1], newUnits[index]] = [newUnits[index], newUnits[index - 1]];
+    onChange(newUnits);
+  };
+
+  const moveDown = (index: number) => {
+    if (index >= units.length - 1) return;
+    const newUnits = [...units];
+    [newUnits[index], newUnits[index + 1]] = [newUnits[index + 1], newUnits[index]];
+    onChange(newUnits);
+  };
+
+  const removeUnit = (index: number) => {
+    const newUnits = units.filter((_, i) => i !== index);
+    onChange(newUnits);
+  };
+
+  return (
+    <div className="space-y-4">
+      {units.map((unit, index) => (
+        <div key={index} className="border-t pt-4 relative">
+          <div className="flex justify-between items-center mb-2">
+            <h4 className="font-medium">
+              Unit {index + 1} {index === 0 && "(Top)"}
+            </h4>
+            <div className="space-x-2">
+              {index > 0 && (
+                <button
+                  onClick={() => moveUp(index)}
+                  className="px-2 py-1 text-sm bg-blue-500 text-white rounded hover:bg-blue-600"
+                  title="Move unit up in stack"
+                >
+                  ↑
+                </button>
+              )}
+              {index < units.length - 1 && (
+                <button
+                  onClick={() => moveDown(index)}
+                  className="px-2 py-1 text-sm bg-blue-500 text-white rounded hover:bg-blue-600"
+                  title="Move unit down in stack"
+                >
+                  ↓
+                </button>
+              )}
+              {units.length > 1 && (
+                <button
+                  onClick={() => removeUnit(index)}
+                  className="px-2 py-1 text-sm bg-red-500 text-white rounded hover:bg-red-600"
+                  title="Remove unit from stack"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          </div>
+          <UnitEditor 
+            unit={unit}
+            onChange={(updatedUnit) => {
+              const newUnits = [...units];
+              newUnits[index] = updatedUnit;
+              onChange(newUnits);
+            }}
+            nationality={unit.nationality}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function StackEditor({ stack, onChange, onRemove, showRemoveButton = false, nationality }: StackEditorProps) {
-  const handleUnitChange = (index: number, updatedUnit: Unit) => {
-    const newUnits = [...stack.units];
-    newUnits[index] = updatedUnit;
+  const handleUnitChange = (newUnits: Unit[]) => {
     onChange({ ...stack, units: newUnits });
+  };
+
+  const addUnit = () => {
+    const newUnit = {
+      ...DEFAULT_UNIT,
+      nationality,
+      unitClass: nationality === 'French' ? FRENCH_UNIT_CLASSES[0] : PRUSSIAN_UNIT_CLASSES[0]
+    };
+    onChange({
+      ...stack,
+      units: [...stack.units, newUnit]
+    });
   };
 
   return (
@@ -242,25 +370,27 @@ function StackEditor({ stack, onChange, onRemove, showRemoveButton = false, nati
             ))}
           </select>
         </div>
-        {showRemoveButton && onRemove && (
+        <div className="space-x-2">
           <button 
-            onClick={onRemove}
-            className="bg-red-500 text-white px-2 py-1 rounded"
+            onClick={addUnit}
+            className="bg-blue-500 text-white px-2 py-1 rounded hover:bg-blue-600"
           >
-            Remove Stack
+            Add Unit
           </button>
-        )}
-      </div>
-      {stack.units.map((unit, index) => (
-        <div key={index} className="border-t pt-4">
-          <h4 className="font-medium mb-2">Unit {index + 1}</h4>
-          <UnitEditor 
-            unit={unit}
-            onChange={(updatedUnit) => handleUnitChange(index, updatedUnit)}
-            nationality={nationality}
-          />
+          {showRemoveButton && onRemove && (
+            <button 
+              onClick={onRemove}
+              className="bg-red-500 text-white px-2 py-1 rounded hover:bg-red-600"
+            >
+              Remove Stack
+            </button>
+          )}
         </div>
-      ))}
+      </div>
+      <UnitList 
+        units={stack.units}
+        onChange={handleUnitChange}
+      />
     </div>
   );
 }
@@ -395,6 +525,32 @@ export function FireCombat() {
   const [isOpportunityFire, setIsOpportunityFire] = useState(false);
   const [attackerNationality, setAttackerNationality] = useState<Nationality>('French');
   const [defenderNationality, setDefenderNationality] = useState<Nationality>('Prussian');
+
+  // Update target stack when defender nationality changes
+  React.useEffect(() => {
+    setTargetStack(prevStack => ({
+        ...prevStack,
+        units: prevStack.units.map(unit => ({
+            ...unit,
+            nationality: defenderNationality,
+            unitClass: defenderNationality === 'French' ? FRENCH_UNIT_CLASSES[0] : PRUSSIAN_UNIT_CLASSES[0]
+        }))
+    }));
+  }, [defenderNationality]);
+
+  // Update attacking stacks when attacker nationality changes
+  React.useEffect(() => {
+    setAttackingStacks(prevStacks => 
+        prevStacks.map(stack => ({
+            ...stack,
+            units: stack.units.map(unit => ({
+                ...unit,
+                nationality: attackerNationality,
+                unitClass: attackerNationality === 'French' ? FRENCH_UNIT_CLASSES[0] : PRUSSIAN_UNIT_CLASSES[0]
+            }))
+        }))
+    );
+  }, [attackerNationality]);
 
   const calculateCombat = () => {
     const result = resolveFireCombat(attackingStacks, targetStack, isOpportunityFire);
