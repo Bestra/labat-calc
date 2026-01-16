@@ -1,24 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Modifier } from '@/components/ui/modifier';
 import { Stack, Unit, Formation, Nationality, UnitType, FireCombatResult, FrenchUnitClass, PrussianUnitClass, Terrain, UnitFacing } from '@/types/combat';
 import { resolveFireCombat, calculateStackFireValue, calculateLosses } from '@/lib/fire-combat';
 import { getFireEffect } from '@/data/ligny-fire-effects';
-
-interface ModifierProps {
-  label: string;
-  tooltip: string;
-}
-
-function Modifier({ label, tooltip }: ModifierProps) {
-  return (
-    <span 
-      className="inline-flex items-center px-2 py-1 rounded bg-blue-100 text-blue-800 text-sm mr-2 cursor-help"
-      title={tooltip}
-    >
-      {label}
-    </span>
-  );
-}
 
 // Constants for select options
 const NATIONALITIES: Nationality[] = ['French', 'Prussian'];
